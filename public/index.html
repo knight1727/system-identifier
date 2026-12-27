@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>System identifier</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/public/base.css"><link rel="stylesheet" href="/public/style.css">
+</head><body>
+<header><h1>System identifier</h1><div class="pick"><label for="which">Hidden system</label><select id="which"></select><button id="open" type="button" class="quiet">Open measured data</button><input id="file" type="file" accept=".csv,.txt" hidden></div></header>
+<main>
+  <section class="sum"><p id="verdict" role="status"></p><p id="sub" class="hint"></p></section>
+  <div class="two">
+    <section><h2 id="title">Step response</h2><div id="plot" class="chart"></div><p class="key" id="key"></p></section>
+    <section><h2 class="gap">Test</h2>
+      <div id="set"><div class="slide"><label for="noise">Noise in the measurement</label><output id="noise-out" for="noise"></output><input id="noise" type="range" min="0" max="40" value="10"></div>
+      <div class="slide"><label for="len">Number of samples</label><output id="len-out" for="len"></output><input id="len" type="range" min="7" max="11" value="10"></div></div>
+      <h2 class="gap">What was found</h2><div class="art"><table id="table"></table></div></section>
+  </div>
+  <section><h2>Measured data</h2><div id="data" class="chart"></div><p class="key"><span class="k1">Input</span><span class="k2">Output</span></p></section>
+</main>
+<script type="module" src="/public/app.js"></script>
+</body></html>

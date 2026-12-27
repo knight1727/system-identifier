@@ -1,0 +1,15 @@
+{
+  "name": "system-identifier",
+  "version": "1.0.0",
+  "description": "Finds the poles and response of an unknown linear system from its output",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node scripts/serve.js",
+    "test": "node --test",
+    "experiments": "node scripts/experiments.js"
+  }
+}

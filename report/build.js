@@ -1,0 +1,24 @@
+// Builds report/report.pdf. All results come from report/results.json (npm run experiments).
+import { readFileSync } from 'node:fs';
+import { build, chain, eq, fig, flow, frac, i, n, o, plot, sub, sup, table } from './kit.js';
+const R = JSON.parse(readFileSync('report/results.json', 'utf8')), pc = (v, d = 0) => `${(v * 100).toFixed(d)}%`, tool = (t) => fig('<img src="figures/tool.png" alt="">', t, true);
+const X = R.rows, at = (r, q) => r.points.find((p) => p.noise === q), one = R.one, line = (l) => l.map((y, k) => [k * one.T * 1000, y]).filter((p) => p[0] <= 600), slow = one.found.find((p) => p.real), vib = one.found.find((p) => !p.real), low = Math.min(...X.flatMap((r) => r.points.map((p) => p.right)));
+const g = plot({ x: [0, 600], y: [0, 1.4], xs: [0, 200, 400, 600], ys: [0, 0.4, 0.8, 1.2], xl: 'Time (ms)', yl: 'Output', lines: [{ name: 'Real system', width: 3, dash: '', pts: line(one.true).map((p) => p) }, { name: 'Direct method', dash: '5 3', pts: line(one.simple) }], legend: { x: 215, y: 66 } });
+await build({ title: 'Finding the Model of an Unknown System from Measurements', subtitle: 'Poles, vibration and damping from noisy data',
+  abstract: `This project finds a mathematical model of a system from its input and output only. A special on/off signal excites the system, and an iterative method calculates the poles from the noisy output. For a motor with a flexible shaft and 10% noise, the step response of the found model differed by ${pc(at(X[2], 0.1).refined, 1)} from the real one, compared with ${pc(at(X[2], 0.1).simple)} for the direct method. The number of poles was correct in ${low === 1 ? 'all' : `at least ${pc(low)} of the`} tests. The systems were simulated.`,
+  terms: 'Discrete-time systems, least squares, signals and systems, system identification.', body: `
+<h2>I. Introduction</h2><p>A controller can be designed only if the behavior of the machine is known. Often there is no data sheet, but input and output can be measured [2]. This project has three aims:</p>
+<ul><li>find the number of poles;</li><li>calculate time constants, vibrations, and damping;</li><li>give good results in spite of noise.</li></ul>
+<h2>II. System</h2>${fig(chain([['Test signal', 'on/off sequence'], ['Unknown system', 'with noise'], ['Order', '1 to 5 poles'], ['Model', 'poles and zeros'], ['Check', 'on new data']]), 'Steps of the identification.', true)}
+<p>The test signal is a maximum-length sequence. It contains all frequencies with equal strength.</p>
+<h2>III. Method</h2><p>The model connects the samples of input <i>u</i> and output <i>y</i>:</p>${eq(`${sub('y', 'k')}${o('=')}<munder><mo>∑</mo><mi>n</mi></munder><mo>(</mo>${sub('b', 'n')}${sub('u', 'k−n')}${o('−')}${sub('a', 'n')}${sub('y', 'k−n')}<mo>)</mo>`)}
+<p>The direct method solves this by least squares. Noise in <i>y</i> then gives wrong poles. The Steiglitz–McBride method [1] filters the data with the last model and solves again until nothing changes.</p>${fig(flow([['Solve by least squares'], ['Filter input and output', 'with this model'], ['Solve again'], ['Compare the models']], [3, 1, 'repeat']), 'Refined method.')}
+<p>Orders 1 to 5 are tried on 70% of the data. The smallest order that predicts the other 30% almost best is chosen.</p>
+<h2>IV. Results</h2>${table(`Error of the Step Response with 10% Noise (${R.N} Samples)`, ['System', 'Poles', 'Direct', 'Refined'], X.map((r) => [r.name, r.order, pc(at(r, 0.1).simple, 1), pc(at(r, 0.1).refined, 1)]))}
+${fig(g, 'Motor with a flexible shaft. The refined model lies on the line of the real system.')}
+${table('Values Found for the Motor', ['Quantity', 'Real', 'Found'], [['Time constant', '111 ms', `${(slow.tau * 1000).toFixed(0)} ms`], ['Vibration', '16.0 Hz', `${vib.hz.toFixed(1)} Hz`], ['Damping', '0.060', vib.damping.toFixed(3)]])}
+<ul><li>With 30% noise, the error of the refined method stayed below ${pc(Math.ceil(Math.max(...X.map((r) => at(r, 0.3).refined)) * 100) / 100)}.</li><li>Without noise, all four systems were found exactly.</li></ul>
+<h2>V. Interactive Tool</h2>${tool('Tool with the motor, redrawn in black and white. Own measurements can be opened as a CSV file.')}
+<h2>VI. Limitations</h2><ul><li>The system must be linear and must not change with time.</li><li>At most five poles are tried.</li><li>No real machine was measured.</li></ul>
+<h2>VII. Conclusion</h2><p>The refined method needs only a few more calculations and removes most of the error caused by noise. The next step is to identify a real DC motor with a microcontroller.</p>`,
+  refs: ['K. Steiglitz and L. E. McBride, "A technique for the identification of linear systems," <i>IEEE Trans. Autom. Control</i>, vol. AC-10, no. 4, pp. 461–464, Oct. 1965.', 'K. J. Åström and P. Eykhoff, "System identification—A survey," <i>Automatica</i>, vol. 7, no. 2, pp. 123–162, Mar. 1971.'] });

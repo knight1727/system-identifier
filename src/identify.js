@@ -1,0 +1,19 @@
+// Finds a model y = B/A u from measured samples. A = 1 + a1 z^-1 + ..., B = b1 z^-1 + ...
+import { fromRoots, leastSquares, roots } from './math.js';
+const TAPS = { 6: [6, 5], 7: [7, 6], 8: [8, 6, 5, 4], 9: [9, 5], 10: [10, 7], 11: [11, 9] };
+// Test signal: +1 and -1 in an order that contains all frequencies (maximum-length sequence, 2^bits - 1 samples).
+export function sequence(bits) { const n = 2 ** bits - 1, r = Array(bits).fill(1), out = new Float64Array(n); for (let i = 0; i < n; i++) { out[i] = r[bits - 1] ? 1 : -1; const f = TAPS[bits].reduce((a, t) => a ^ r[t - 1], 0); r.pop(); r.unshift(f); } return out; }
+// Impulse response by correlation. y must be one full period in the steady state.
+export function correlate(u, y, count) { const n = u.length, h = new Float64Array(count); let s = 0; for (const v of y) s += v; for (let k = 0; k < count; k++) { let c = 0; for (let i = 0; i < n; i++) c += u[i] * y[(i + k) % n]; h[k] = (c + s * Math.sign(u.reduce((a, b) => a + b, 0))) / (n + 1); } return h; }
+export function run({ a, b }, u) { const n = a.length, y = new Float64Array(u.length); for (let i = 0; i < u.length; i++) { let v = 0; for (let k = 0; k < n && k < i; k++) v += b[k] * u[i - 1 - k] - a[k] * y[i - 1 - k]; y[i] = v; } return y; }
+function solve(u, y, n) { const A = [], q = []; for (let i = n; i < y.length; i++) { const r = new Float64Array(2 * n); for (let k = 0; k < n; k++) { r[k] = -y[i - 1 - k]; r[n + k] = u[i - 1 - k]; } A.push(r); q.push(y[i]); } const x = leastSquares(A, q); return { a: x.slice(0, n), b: x.slice(n) }; }
+export const simple = solve; // one direct solution; noise pulls its poles away
+const calm = (a) => { const z = roots([...a]); return z.every((p) => Math.hypot(...p) < 0.9995) ? a : Float64Array.from(fromRoots(z.map((p) => { const m = Math.hypot(...p); return m < 0.9995 ? p : m > 1.0005 ? [p[0] / m / m, p[1] / m / m] : [p[0] * 0.999 / m, p[1] * 0.999 / m]; }))); };
+const filter = (a, x) => { const y = new Float64Array(x.length); for (let i = 0; i < x.length; i++) { let v = x[i]; for (let k = 0; k < a.length && k < i; k++) v -= a[k] * y[i - 1 - k]; y[i] = v; } return y; };
+// Steiglitz-McBride: filters the data with the last model and solves again, until the model stays the same.
+export function refined(u, y, n, rounds = 25) { let m = solve(u, y, n), best = null, low = Infinity; for (let k = 0; k < rounds; k++) { const a = calm(m.a), next = solve(filter(a, u), filter(a, y), n); if (next.a.some((v) => !Number.isFinite(v))) break; next.a = calm(next.a); const e = error(next, u, y); if (e < low) { low = e; best = next; } const d = Math.max(...next.a.map((v, i) => Math.abs(v - m.a[i]))); m = next; if (d < 1e-10) break; } return best ?? { ...m, a: calm(m.a) }; }
+export function error(m, u, y, from = 0) { const p = run(m, u); let s = 0; for (let i = from; i < y.length; i++) s += (y[i] - p[i]) ** 2; return Number.isFinite(s) ? s / (y.length - from) : Infinity; }
+// Tries orders 1 to 5 on the first 70% of the data and takes the smallest order that predicts the rest almost best.
+export function identify(u, y) { const cut = Math.floor(u.length * 0.7), mean = y.reduce((a, b) => a + b, 0) / y.length, power = y.reduce((a, b) => a + (b - mean) ** 2, 0) / y.length, tries = [1, 2, 3, 4, 5].map((n) => ({ n, error: error(refined(u.slice(0, cut), y.slice(0, cut), n), u, y, cut) })), low = Math.min(...tries.map((t) => t.error)), n = tries.find((t) => t.error <= low * 1.08 + power * 1e-9).n; return { n, tries, power, model: refined(u, y, n) }; }
+// Poles as natural frequency (Hz) and damping.
+export const describe = (m, T) => roots([...m.a]).filter((z) => z[1] >= 0).map(([x, y]) => { const a = Math.log(Math.hypot(x, y)) / T, b = Math.atan2(y, x) / T, w = Math.hypot(a, b); return { s: [a, b], hz: w / 2 / Math.PI, damping: -a / w, tau: -1 / a, real: y === 0 }; }).sort((p, q) => p.hz - q.hz);

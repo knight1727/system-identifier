@@ -1,0 +1,7 @@
+// Hidden systems for practice, given by their continuous poles s and gains. T: time between two samples.
+const pair = (hz, damp, gain) => { const w = 2 * Math.PI * hz, s = [-damp * w, w * Math.sqrt(1 - damp * damp)]; return { s, r: [0, -gain * w * w / (2 * s[1])] }; }; // gain w^2 / (s^2 + 2dws + w^2)
+export const SYSTEMS = [{ name: 'RC filter', T: 0.002, modes: [{ s: [-40, 0], r: [40, 0] }] }, { name: 'RLC circuit', T: 0.004, modes: [pair(12, 0.15, 1)] }, { name: 'Motor with a flexible shaft', T: 0.005, modes: [{ s: [-9, 0], r: [9, 0] }, pair(16, 0.06, 0.25)] }, { name: 'Bridge with two vibrations', T: 0.02, modes: [pair(1.6, 0.03, 0.6), pair(4.3, 0.04, 0.4)] }];
+export const orderOf = (g) => g.modes.reduce((a, m) => a + (m.s[1] ? 2 : 1), 0);
+// Exact response to an input that is held between the samples.
+export function respond({ modes, T }, u) { const y = new Float64Array(u.length); for (const { s: [a, b], r: [c, d] } of modes) { const e = Math.exp(a * T), p = [e * Math.cos(b * T), e * Math.sin(b * T)], q = a * a + b * b, g = [((p[0] - 1) * a + p[1] * b) / q, (p[1] * a - (p[0] - 1) * b) / q], k = b ? 2 : 1; let x = 0, z = 0; for (let i = 0; i < u.length; i++) { y[i] += k * (c * x - d * z); const n = p[0] * x - p[1] * z + g[0] * u[i]; z = p[0] * z + p[1] * x + g[1] * u[i]; x = n; } } return y; }
+export const polesOf = (g) => g.modes.flatMap(({ s: [a, b] }) => (b ? [[a, b], [a, -b]] : [[a, 0]]));
